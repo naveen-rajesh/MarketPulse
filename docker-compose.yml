@@ -1,0 +1,71 @@
+# Local stack: Kafka (KRaft, no ZooKeeper) + MinIO standing in for S3.
+#   docker compose up --build
+#   open http://localhost:8050
+#   MinIO console: http://localhost:9001  (minio / minio-secret)
+
+x-app: &app
+  build: .
+  restart: unless-stopped
+  environment:
+    KAFKA_BOOTSTRAP: kafka:29092
+    S3_ENDPOINT: http://minio:9000
+    S3_BUCKET: marketpulse-events
+    AWS_ACCESS_KEY_ID: minio
+    AWS_SECRET_ACCESS_KEY: minio-secret
+    AWS_DEFAULT_REGION: us-east-1
+  depends_on:
+    kafka: { condition: service_healthy }
+    minio: { condition: service_started }
+
+services:
+  kafka:
+    image: apache/kafka:3.8.0
+    ports: ["9092:9092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports: ["9000:9000", "9001:9001"]
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio-secret
+    volumes: [minio-data:/data]
+
+  ingest:
+    <<: *app
+    # schedules a crash on NVDA two minutes in, so there's something to see
+    command: ["python", "-m", "services.ingest", "--drill", "flash_crash:NVDA:120"]
+
+  archiver:
+    <<: *app
+    command: ["python", "-m", "services.archiver"]
+
+  detector:
+    <<: *app
+    command: ["python", "-m", "services.detect"]
+
+  dashboard:
+    <<: *app
+    command: ["python", "-m", "marketpulse.dashboard", "--live-source", "kafka"]
+    ports: ["8050:8050"]
+
+volumes:
+  minio-data:
