@@ -1,0 +1,17 @@
+# Render blueprint: New > Blueprint > pick this repo.
+# Free plan sleeps after 15 idle minutes; first visit after that takes ~1 min.
+services:
+  - type: web
+    name: market-pulse
+    runtime: python
+    plan: free
+    region: oregon
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m marketpulse.dashboard
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: LIVE_SOURCE
+        value: coinbase
+      # for US stocks instead: LIVE_SOURCE=finnhub and set FINNHUB_TOKEN in the dashboard
