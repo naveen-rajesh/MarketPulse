@@ -14,6 +14,7 @@ import json
 import logging
 import math
 import os
+import queue
 import time
 from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime
@@ -75,33 +76,63 @@ def parse_finnhub(msg: dict) -> Iterable[tuple[str, float, float, float]]:
 
 
 class WebSocketFeed:
-    """Reconnecting websocket -> 1-second ticks. Blocking; run it in a thread."""
+    """Reconnecting websocket -> 1-second ticks. Blocking; run it in a thread.
 
-    def __init__(self, name: str, url: str, subscribe: list[dict],
+    Symbols can be added while it runs (`watch`), which is how per-user
+    watchlists work: the first person to ask for a symbol subscribes it for
+    everyone, and the detector state for it is shared.
+    """
+
+    def __init__(self, name: str, url: str, symbols: Iterable[str],
+                 sub_msgs: Callable[[list[str]], list[dict]],
                  parse: Callable[[dict], Iterable[tuple[str, float, float, float]]],
-                 on_status: Callable[[str], None] = lambda s: None):
+                 on_status: Callable[[str], None] = lambda s: None, max_symbols: int = 50):
         self.name = name
         self.url = url
-        self.subscribe = subscribe
+        self.symbols: list[str] = []
+        self.sub_msgs = sub_msgs
         self.parse = parse
         self.on_status = on_status
+        self.max_symbols = max_symbols
+        self._pending: queue.Queue[str] = queue.Queue()
+        self.last_trade = time.monotonic()
+        self.watch(symbols)
 
-    def stream(self) -> Iterator[Tick]:
+    def watch(self, symbols: Iterable[str]) -> list[str]:
+        """Thread-safe. Returns the symbols that were newly added."""
+        added = []
+        for sym in symbols:
+            if sym in self.symbols or len(self.symbols) >= self.max_symbols:
+                continue
+            self.symbols.append(sym)
+            self._pending.put(sym)
+            added.append(sym)
+        return added
+
+    def stream(self, stop: Callable[[], bool] = lambda: False) -> Iterator[Tick]:
         import websocket  # websocket-client
 
         backoff = 1.0
-        while True:
+        while not stop():
             bars = SecondBars()
             try:
                 self.on_status("connecting")
                 ws = websocket.create_connection(self.url, timeout=10)
-                for sub in self.subscribe:
+                while not self._pending.empty():   # a fresh connection subscribes everything
+                    self._pending.get_nowait()
+                for sub in self.sub_msgs(list(self.symbols)):
                     ws.send(json.dumps(sub))
                 ws.settimeout(0.5)
                 self.on_status("streaming")
                 backoff = 1.0
                 last_msg = time.monotonic()
-                while True:
+                while not stop():
+                    new = []
+                    while not self._pending.empty():
+                        new.append(self._pending.get_nowait())
+                    if new:
+                        for sub in self.sub_msgs(new):
+                            ws.send(json.dumps(sub))
                     try:
                         raw = ws.recv()
                         last_msg = time.monotonic()
@@ -110,27 +141,35 @@ class WebSocketFeed:
                             raise RuntimeError(msg.get("message") or msg.get("msg") or str(msg))
                         for sym, ts, price, vol in self.parse(msg):
                             bars.add(sym, ts, price, vol)
+                            self.last_trade = time.monotonic()
                     except websocket.WebSocketTimeoutException:
                         pass
                     if time.monotonic() - last_msg > 60:
                         raise TimeoutError("no messages for 60s")
                     yield from bars.due(time.time())
+                ws.close()
             except Exception as e:  # network blips are normal; keep going
                 log.warning("%s feed dropped: %s (retry in %.0fs)", self.name, e, backoff)
                 self.on_status("offline")
-                time.sleep(backoff)
+                slept = 0.0
+                while slept < backoff and not stop():
+                    time.sleep(0.5)
+                    slept += 0.5
                 backoff = min(backoff * 2, 60)
 
 
-def coinbase_feed(products: list[str], on_status=lambda s: None) -> WebSocketFeed:
+def coinbase_feed(products: Iterable[str], on_status=lambda s: None) -> WebSocketFeed:
     return WebSocketFeed(
         "coinbase", os.environ.get("COINBASE_WS_URL", "wss://ws-feed.exchange.coinbase.com"),
-        [{"type": "subscribe", "product_ids": products, "channels": ["matches"]}],
+        products,
+        lambda syms: [{"type": "subscribe", "product_ids": syms, "channels": ["matches"]}],
         parse_coinbase, on_status)
 
 
-def finnhub_feed(symbols: list[str], token: str, on_status=lambda s: None) -> WebSocketFeed:
+def finnhub_feed(symbols: Iterable[str], token: str, on_status=lambda s: None) -> WebSocketFeed:
+    # free plan allows 50 symbols per connection
     return WebSocketFeed(
-        "finnhub", f"wss://ws.finnhub.io?token={token}",
-        [{"type": "subscribe", "symbol": s} for s in symbols],
-        parse_finnhub, on_status)
+        "finnhub", os.environ.get("FINNHUB_WS_URL", "wss://ws.finnhub.io") + f"?token={token}",
+        symbols,
+        lambda syms: [{"type": "subscribe", "symbol": s} for s in syms],
+        parse_finnhub, on_status, max_symbols=50)
