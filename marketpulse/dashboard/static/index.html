@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Pulse — desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400..700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f5f1e8;
+    --paper-2: #ece6d8;
+    --ink: #1a1916;
+    --ink-2: #5d5a52;
+    --rule: #c9c1ad;
+    --alarm: #c8321c;
+    --calm: #2f6b4f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); }
+  body {
+    font-family: "Google Sans", "Product Sans", system-ui, sans-serif;
+    font-feature-settings: "tnum" 1;
+    padding: 28px 36px 40px;
+    max-width: 1320px; margin: 0 auto;
+  }
+  header {
+    display: grid; grid-template-columns: 1fr auto; align-items: end;
+    border-bottom: 3px double var(--ink); padding-bottom: 10px;
+  }
+  h1 { font-size: 54px; font-weight: 700; letter-spacing: -1.5px; margin: 0; line-height: 1; }
+  .edition { color: var(--ink-2); font-size: 14px; margin-top: 6px; }
+  .clock { text-align: right; font-size: 14px; color: var(--ink-2); }
+  .clock b { display: block; font-size: 26px; color: var(--ink); font-weight: 500; }
+  .rooms { display: flex; gap: 0; margin-top: 14px; }
+  .rooms button { font: inherit; font-size: 13px; letter-spacing: .6px; text-transform: uppercase;
+    background: transparent; color: var(--ink-2); border: 1px solid var(--rule); border-right: 0;
+    padding: 6px 14px; cursor: pointer; border-radius: 0; }
+  .rooms button:last-child { border-right: 1px solid var(--rule); }
+  .rooms button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .feed { font-size: 13px; color: var(--ink-2); margin: 12px 0 0; min-height: 18px; }
+  .feed .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--rule); margin-right: 6px; vertical-align: 1px; }
+  .feed.streaming .dot { background: var(--calm); }
+  .feed.offline .dot, .feed.connecting .dot { background: var(--alarm); }
+  .mode { display: inline-block; border: 1px solid var(--ink); padding: 1px 8px;
+          font-size: 12px; text-transform: uppercase; letter-spacing: .8px; margin-top: 6px; }
+  .mode.live::before { content: "● "; color: var(--alarm); }
+
+  main { display: grid; grid-template-columns: 1fr 380px; gap: 0; margin-top: 18px; }
+  .board { display: grid; grid-template-columns: repeat(3, 1fr); align-self: start;
+           border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+  .stock { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+           padding: 14px 16px 10px; min-height: 178px; position: relative; transition: background .6s; }
+  .stock.hit { background: #f3dcd2; transition: none; }
+  .stock .sym { font-size: 13px; letter-spacing: 1.2px; color: var(--ink-2); font-weight: 500; }
+  .stock .px { font-size: 30px; font-weight: 500; margin-top: 2px; }
+  .stock .chg { font-size: 14px; margin-left: 6px; }
+  .up { color: var(--calm); } .down { color: var(--alarm); }
+  .stock canvas { width: 100%; height: 70px; display: block; margin-top: 8px; }
+  .stock .last { font-size: 12px; color: var(--ink-2); margin-top: 4px; min-height: 16px;
+                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  aside { border-left: 3px double var(--ink); padding-left: 22px; margin-left: 24px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1.4px; font-weight: 700;
+       margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
+  .log { list-style: none; padding: 0; margin: 0; max-height: 560px; overflow-y: auto; }
+  .log li { padding: 10px 0; border-bottom: 1px solid var(--rule); animation: drop .4s ease-out; }
+  @keyframes drop { from { background: #f3dcd2; } to { background: transparent; } }
+  .log .row1 { display: flex; gap: 8px; align-items: baseline; }
+  .log time { color: var(--ink-2); font-size: 12px; width: 62px; flex: none; }
+  .log .s { font-weight: 700; }
+  .log .k { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--alarm); }
+  .log .why { font-size: 13px; color: var(--ink-2); margin: 4px 0 0 70px; line-height: 1.4; }
+  .sev { margin-left: auto; width: 48px; height: 5px; background: var(--paper-2); position: relative; flex: none; }
+  .sev i { position: absolute; inset: 0 auto 0 0; background: var(--alarm); }
+  .empty { color: var(--ink-2); font-size: 14px; padding: 14px 0; font-style: italic; }
+
+  .drills { margin-top: 26px; }
+  .drills p { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; line-height: 1.4; }
+  .drills select, .drills button {
+    font: inherit; font-size: 13px; background: transparent; color: var(--ink);
+    border: 1px solid var(--ink); padding: 6px 10px; cursor: pointer; border-radius: 0;
+  }
+  .drills select { width: 100%; margin-bottom: 8px; }
+  .drills .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .drills button:hover { background: var(--ink); color: var(--paper); }
+
+  footer { margin-top: 26px; border-top: 3px double var(--ink); padding-top: 10px;
+           display: grid; grid-template-columns: 200px 1fr; gap: 20px; font-size: 13px; }
+  footer table { border-collapse: collapse; }
+  footer td, footer th { padding: 2px 18px 2px 0; text-align: right; }
+  footer th { font-weight: 500; color: var(--ink-2); }
+  footer td:first-child, footer th:first-child { text-align: left; }
+  .note { color: var(--ink-2); }
+  @media (max-width: 980px) {
+    main { grid-template-columns: 1fr; } aside { border: 0; margin: 24px 0 0; padding: 0; }
+    .board { grid-template-columns: repeat(2, 1fr); } h1 { font-size: 40px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Market Pulse</h1>
+    <div class="edition"><span id="date"></span> · anomalies on a live tick stream</div>
+    <div class="rooms" id="rooms"></div>
+  </div>
+  <div class="clock"><b id="clock">--:--:--</b><span id="counts">0 alerts in this room</span></div>
+</header>
+
+<div class="feed" id="feed"><span class="dot"></span><span id="feedText">connecting…</span></div>
+<main>
+  <section class="board" id="board"></section>
+  <aside>
+    <h2>Desk log</h2>
+    <ul class="log" id="log"><li class="empty" id="emptyMsg"></li></ul>
+
+    <div class="drills" id="drills" hidden>
+      <h2>Run a drill</h2>
+      <p>Break the synthetic market on purpose and see how long the detector takes to notice.</p>
+      <select id="drillSym"></select>
+      <div class="btns">
+        <button data-k="flash_crash">Crash it</button>
+        <button data-k="volume_burst">Flood volume</button>
+        <button data-k="stale_feed">Freeze the feed</button>
+        <button data-k="slow_bleed">Slow bleed</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  <h2 style="border:0">Engine room</h2>
+  <div>
+    <table id="stages"><tr><th>stage</th><th>p50 ms</th><th>p95 ms</th><th>items / s</th></tr></table>
+    <div class="note">Per-stage latency inside the detector, refreshed every couple of seconds.</div>
+  </div>
+</footer>
+
+<script>
+const KIND = { price_shock: "Price shock", volume_burst: "Volume burst", stale_feed: "Stale feed",
+               drift: "Drift", sequence: "Odd pattern" };
+const ROOM_LABEL = { live: "Live market", drill: "Drill room" };
+const KEEP = 240;
+let S = {}, alerts = 0, es = null, room = null, hello = {};
+
+const $ = id => document.getElementById(id);
+$("date").textContent = new Date().toLocaleDateString(undefined,
+  { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString([], { hour12: false }); }, 250);
+
+const label = s => s.replace(/^BINANCE:/, "").replace(/-USD$/, "");
+const fmt = p => p >= 1000 ? p.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+               : p >= 1 ? p.toFixed(2) : p.toPrecision(4);
+
+function panel(sym) {
+  if (S[sym]) return S[sym];
+  const el = document.createElement("div");
+  el.className = "stock";
+  el.innerHTML = `<div class="sym">${label(sym)}</div><div><span class="px">—</span><span class="chg"></span></div>
+                  <canvas></canvas><div class="last"></div>`;
+  $("board").appendChild(el);
+  return (S[sym] = { prices: [], marks: [], open: null, total: 0, el });
+}
+
+function draw(st) {
+  const c = st.el.querySelector("canvas"), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!w) return;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const p = st.prices; if (p.length < 2) return;
+  let lo = Math.min(...p), hi = Math.max(...p);
+  if (hi - lo < 1e-12) { const pad = Math.abs(hi) * 1e-4 || 0.5; hi += pad; lo -= pad; }
+  const span = Math.max(p.length, 60) - 1;
+  const x = i => (i / span) * w, y = v => h - 6 - ((v - lo) / (hi - lo)) * (h - 12);
+  if (st.open >= lo && st.open <= hi) {
+    g.setLineDash([2, 3]); g.strokeStyle = "#c9c1ad"; g.beginPath();
+    g.moveTo(0, y(st.open)); g.lineTo(w, y(st.open)); g.stroke(); g.setLineDash([]);
+  }
+  g.strokeStyle = "#1a1916"; g.lineWidth = 1.2; g.beginPath();
+  p.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))); g.stroke();
+  g.fillStyle = "#c8321c";
+  st.marks.forEach(m => { const i = m - (st.total - p.length); if (i >= 0) g.fillRect(x(i) - 1, 0, 2, h); });
+}
+
+function onTick(t) {
+  const st = panel(t.s);
+  st.total++;
+  if (st.open === null) st.open = t.p;
+  st.prices.push(t.p); if (st.prices.length > KEEP) st.prices.shift();
+  st.el.querySelector(".px").textContent = fmt(t.p);
+  const ch = (t.p / st.open - 1) * 100, chg = st.el.querySelector(".chg");
+  chg.textContent = (ch >= 0 ? "+" : "") + ch.toFixed(2) + "%";
+  chg.className = "chg " + (ch >= 0 ? "up" : "down");
+  draw(st);
+}
+
+function onAnomaly(a) {
+  alerts++;
+  $("counts").textContent = `${alerts} alert${alerts === 1 ? "" : "s"} in this room`;
+  const st = panel(a.symbol);
+  st.marks.push(st.total); st.marks = st.marks.slice(-20);
+  st.el.querySelector(".last").textContent = `${KIND[a.kind] || a.kind} at ${fmt(a.price)}`;
+  st.el.classList.add("hit"); setTimeout(() => st.el.classList.remove("hit"), 60);
+  draw(st);
+
+  const log = $("log"); log.querySelector(".empty")?.remove();
+  const li = document.createElement("li");
+  const when = new Date(a.ts * 1000).toLocaleTimeString([], { hour12: false });
+  const sev = Math.min(100, Math.round((a.severity / 4) * 100));
+  li.innerHTML = `<div class="row1"><time>${when}</time><span class="s">${label(a.symbol)}</span>
+      <span class="k">${KIND[a.kind] || a.kind}</span><span class="sev" title="severity ${a.severity}"><i style="width:${sev}%"></i></span></div>
+    <div class="why">${a.reasons.map(r => r.replace(/</g, "&lt;")).join("<br>")}</div>`;
+  log.prepend(li);
+  while (log.children.length > 60) log.lastChild.remove();
+}
+
+function onStages(r) {
+  const rows = Object.entries(r).map(([k, v]) =>
+    `<tr><td>${k}</td><td>${v.p50_ms.toFixed(3)}</td><td>${v.p95_ms.toFixed(3)}</td><td>${Math.round(v.per_sec).toLocaleString()}</td></tr>`);
+  $("stages").innerHTML = `<tr><th>stage</th><th>p50 ms</th><th>p95 ms</th><th>items / s</th></tr>` + rows.join("");
+}
+
+function onStatus(st) {
+  $("feed").className = "feed " + st.state;
+  const src = hello.source || "the feed";
+  $("feedText").textContent = {
+    streaming: room === "live" ? `Streaming ${src} · real prices, rolled into 1-second bars`
+                               : "Synthetic market · nothing here is real, faults are injected on purpose",
+    connecting: `Connecting to ${src}…`,
+    offline: `${src} is unreachable right now, retrying. The drill room still works.`,
+    starting: "Starting…",
+  }[st.state] || st.state;
+}
+
+function onHello(h) {
+  hello = h;
+  h.symbols.forEach(panel);
+  const hasDrills = !!(h.drills && h.drills.length);
+  $("drills").hidden = !hasDrills;
+  if (hasDrills) $("drillSym").innerHTML = h.symbols.map(s => `<option value="${s}">${s}</option>`).join("");
+  const empty = $("emptyMsg");
+  if (empty) empty.textContent = room === "live"
+    ? "Quiet so far. Real markets are mostly calm; the drill room shows what an alert looks like."
+    : "Quiet so far. Run a drill, or wait: this room injects one by itself every minute or so.";
+}
+
+function enter(r) {
+  if (es) es.close();
+  room = r; S = {}; alerts = 0; hello = {};
+  $("board").innerHTML = "";
+  $("log").innerHTML = `<li class="empty" id="emptyMsg"></li>`;
+  $("counts").textContent = "0 alerts in this room";
+  $("stages").innerHTML = "";
+  document.querySelectorAll("#rooms button").forEach(b => b.classList.toggle("on", b.dataset.r === r));
+  history.replaceState(null, "", "#" + r);
+  es = new EventSource(`/stream?room=${r}`);
+  es.addEventListener("hello", e => onHello(JSON.parse(e.data)));
+  es.addEventListener("status", e => onStatus(JSON.parse(e.data)));
+  es.addEventListener("tick", e => onTick(JSON.parse(e.data)));
+  es.addEventListener("anomaly", e => onAnomaly(JSON.parse(e.data)));
+  es.addEventListener("stages", e => onStages(JSON.parse(e.data)));
+  es.onerror = () => onStatus({ state: "connecting" });
+}
+
+document.querySelectorAll(".drills button").forEach(b => b.onclick = async () => {
+  b.disabled = true;
+  await fetch(`/drill/${b.dataset.k}/${$("drillSym").value}`, { method: "POST" });
+  setTimeout(() => (b.disabled = false), 1500);
+});
+
+fetch("/rooms").then(r => r.json()).then(({ rooms, default: def }) => {
+  $("rooms").innerHTML = rooms.map(r => `<button data-r="${r}">${ROOM_LABEL[r] || r}</button>`).join("");
+  document.querySelectorAll("#rooms button").forEach(b => b.onclick = () => enter(b.dataset.r));
+  const fromHash = location.hash.slice(1);
+  enter(rooms.includes(fromHash) ? fromHash : def);
+});
+// free hosting sleeps after ~15 idle minutes; an open tab counts as someone watching
+setInterval(() => fetch("/healthz").catch(() => {}), 5 * 60 * 1000);
+window.addEventListener("resize", () => Object.values(S).forEach(draw));
+</script>
+
+</body>
+</html>
