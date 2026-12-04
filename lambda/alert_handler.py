@@ -1,6 +1,6 @@
 """Lambda triggered by the `anomalies` topic (MSK event source mapping).
 
-For each anomaly:
+For each anomaly at level major or extreme (info stays in the log only):
   1. dedupe in DynamoDB: one alert per symbol+kind per 5 minutes, enforced with a
      conditional write so concurrent invocations can't both send
   2. publish to SNS (email / SMS / Slack via subscription)
@@ -63,11 +63,14 @@ def handler(event, context):
     now = int(time.time())
     sent = 0
     for a in _records(event):
+        if a.get("level", "info") == "info":
+            _metric(a["kind"], a["symbol"], False)
+            continue
         fresh = _claim(a["symbol"], a["kind"], now)
         if fresh and TOPIC_ARN:
             _sns.publish(
                 TopicArn=TOPIC_ARN,
-                Subject=f"MarketPulse: {a['symbol']} {a['kind'].replace('_', ' ')}"[:100],
+                Subject=f"MarketPulse [{a['level']}]: {a['symbol']} {a['kind'].replace('_', ' ')}"[:100],
                 Message=f"{a['symbol']} @ {a['price']:.2f}\n" + "\n".join(a["reasons"]),
             )
             sent += 1

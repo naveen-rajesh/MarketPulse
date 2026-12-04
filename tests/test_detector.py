@@ -58,3 +58,22 @@ def test_one_event_one_alert():
     first = [a for a, step in alerts if a.symbol == "AAA" and 600 <= step <= 602]
     assert len(first) == 1
     assert len(first[0].reasons) >= 2
+
+
+def test_levels_need_a_real_move_not_just_a_big_z():
+    from marketpulse.detector import level_of
+    assert level_of("price_shock", 6.0, 0.05) == "info"      # huge σ, tiny move: sleepy symbol
+    assert level_of("price_shock", 2.5, 0.4) == "major"
+    assert level_of("price_shock", 1.2, 2.0) == "extreme"
+    assert level_of("drift", 1.0, -1.4) == "major"
+    assert level_of("sequence", 9.0, 0.0) == "info"
+    assert level_of("stale_feed", 1.0, 0.0) == "major"
+
+
+def test_injected_crash_is_extreme_and_calm_market_never_reaches_major():
+    market, det = make()
+    calm = [a for a, _ in run(market, det, 3 * 3000)]
+    assert all(a.level == "info" for a in calm)
+    market.schedule("AAA", "flash_crash", after_ticks=200)
+    hits = [a for a, _ in run(market, det, 3 * 300) if a.symbol == "AAA"]
+    assert hits and hits[0].level == "extreme"

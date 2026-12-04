@@ -32,6 +32,7 @@ class Anomaly:
     kind: str                       # price_shock | volume_burst | stale_feed | drift | sequence
     severity: float                 # how far past its own threshold, 1.0 == just over
     reasons: list[str] = field(default_factory=list)
+    level: str = "info"             # info | major | extreme (see detector.level_of)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -43,4 +44,4 @@ class Anomaly:
     def from_bytes(cls, raw: bytes | str) -> Anomaly:
         d = json.loads(raw)
         return cls(d["symbol"], float(d["ts"]), float(d["price"]), d["kind"],
-                   float(d["severity"]), list(d.get("reasons", [])))
+                   float(d["severity"]), list(d.get("reasons", [])), d.get("level", "info"))

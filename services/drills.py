@@ -56,7 +56,7 @@ def run(scorer, *, ticks_per_symbol: int = 7200, seed: int = 3, batch: int = 6):
             for j, (a, step) in enumerate(alerts):
                 if a.symbol == sym and start <= step <= start + grace:
                     used.add(j)
-            rows.append((kind, sym, f"caught after {hit[1]:>3} ticks as {hit[2].kind}"))
+            rows.append((kind, sym, f"caught after {hit[1]:>3} ticks as {hit[2].kind} ({hit[2].level})"))
         else:
             rows.append((kind, sym, "MISSED"))
     false_alarms = [a for j, (a, _) in enumerate(alerts) if j not in used]
