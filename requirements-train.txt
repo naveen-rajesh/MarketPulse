@@ -1,0 +1,3 @@
+-r requirements.txt
+# only needed to train the autoencoder; the running services score with NumPy
+torch>=2.3
