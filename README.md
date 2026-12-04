@@ -1,10 +1,10 @@
 # Market Pulse
 
-Streaming anomaly detection on market data. Trades come in live (Coinbase,
-or US stocks through Finnhub), get rolled into 1-second ticks, and run through
-a detector that combines a rolling statistical baseline, a CUSUM drift test
-and an LSTM autoencoder. Anything odd lands on a desk page with the reason
-it fired.
+Streaming anomaly detection on market data. Trades come in live, get rolled
+into 1-second ticks, and run through a detector that combines a rolling
+statistical baseline, a CUSUM drift test and an LSTM autoencoder. Anything odd
+lands on a desk page with the reason it fired, and, if you opt in, as a
+notification when it's big enough to matter.
 
 The full pipeline version puts Kafka in the middle (keyed by symbol), archives
 every tick to S3 so any day can be replayed, and sends alerts through a
@@ -12,7 +12,9 @@ Lambda + SNS on AWS.
 
 The desk has two rooms:
 
-- **Live market**: real trades, as they happen. Mostly calm, because markets mostly are.
+- **Live market**: real US stock trades while the market is open (Finnhub/IEX),
+  real crypto trades from Coinbase while it's closed, so there's always something
+  live. Add your own tickers or coins; your board is saved in your browser.
 - **Drill room**: a synthetic market where you can crash a stock, flood its
   volume, freeze its feed or bleed it slowly, and watch how fast it gets caught.
 
@@ -43,15 +45,36 @@ pip install -r requirements.txt
 python -m marketpulse.dashboard               # http://localhost:8050
 ```
 
-That streams live crypto trades from Coinbase (no key, open 24/7) into the
-live room. For US stocks instead, get a free key from finnhub.io:
+With no key the live room streams crypto from Coinbase (no key, open 24/7).
+Add a free key from finnhub.io and it switches to US stocks whenever the
+market is open (9:30–16:00 New York time, weekdays):
 
 ```bash
-FINNHUB_TOKEN=... python -m marketpulse.dashboard --live-source finnhub
+FINNHUB_TOKEN=... python -m marketpulse.dashboard
 ```
 
-US markets are open 9:30–16:00 New York time, so outside that the live room
-will sit there quietly. `--live-source none` skips the live room entirely.
+Exchange holidays aren't hard-coded. If the clock says open but no stock
+trades arrive for five minutes, it falls back to crypto for half an hour.
+`--live-source finnhub|coinbase` pins one; `none` skips the live room.
+
+## Alert levels and notifications
+
+Every alert gets a level, and it takes a large z-score *and* a large real
+move to climb, so a 6σ wiggle on a sleepy symbol (where σ is tiny) stays quiet:
+
+| level | examples |
+|---|---|
+| info | odd sequence (autoencoder), 5σ blips under 0.2% |
+| major | ≥0.2% one-second move at ≥10σ, ≥1% drift, frozen feed, ~25× volume |
+| extreme | ≥1.5% in one second, or ≥0.5% at ≥20σ, or ≥3% drift |
+
+Notifications are opt-in per browser ("Ping me"), extreme-only by default,
+only for symbols on your board, and capped at one per symbol per 15 minutes
+and four an hour. They're browser notifications, so they need the page open
+(a background tab works). Pinging with the page closed would need Web Push
+plus an always-on server; the free host sleeps when nobody is watching, so
+there'd be nothing running to notice the move. On AWS the Lambda only sends
+SNS alerts for major and extreme.
 
 The full pipeline (Kafka in KRaft mode, MinIO standing in for S3, all four
 services):
@@ -146,8 +169,9 @@ re-archives a little rather than losing anything. Replay dedupes on
 ## Hosted demo
 
 `render.yaml` deploys the desk (live room + drill room, no Kafka) to Render's
-free plan: New → Blueprint → this repo. Free instances sleep after 15 idle
-minutes, so the first visit after a while takes about a minute to wake up.
+free plan: New → Blueprint → this repo, then set `FINNHUB_TOKEN` in the
+service's environment for stocks. Free instances sleep after 15 idle minutes,
+so the first visit after a while takes about a minute to wake up.
 
 ## AWS
 
@@ -170,7 +194,7 @@ you're done.
 ## Layout
 
 ```
-marketpulse/       library: sources, live feeds, baseline, autoencoder, detector, event store, kafka, desk
+marketpulse/       library: sources, live feeds, market hours, baseline, autoencoder, detector, event store, kafka, desk
 services/          ingest, archiver, detect, replay, train, drills
 lambda/            alert handler (MSK trigger → DynamoDB dedupe → SNS, EMF metrics)
 infra/terraform/   AWS

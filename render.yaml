@@ -13,5 +13,6 @@ services:
       - key: PYTHON_VERSION
         value: "3.12.7"
       - key: LIVE_SOURCE
-        value: coinbase
-      # for US stocks instead: LIVE_SOURCE=finnhub and set FINNHUB_TOKEN in the dashboard
+        value: auto          # US stocks while the market is open, crypto otherwise
+      - key: FINNHUB_TOKEN   # free key from finnhub.io; without it the live room stays on crypto
+        sync: false

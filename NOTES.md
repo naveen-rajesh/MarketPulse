@@ -56,3 +56,21 @@ of it PyTorch, and free hosting gives 512 MB. The autoencoder is two small
 LSTMs and three linear layers, so the forward pass is ~40 lines of NumPy.
 A test checks it against PyTorch to 1e-5. PyTorch is now only needed to train.
 Memory dropped to ~60 MB.
+
+**Stocks when open, crypto when not.** A stocks-only live room is frozen for
+most hours anyone in India would open it. Now it follows the New York clock,
+with a fallback for holidays: no stock trades for 5 minutes during "open"
+hours means crypto for the next 30. That one rule also covers half-days and
+feed outages, without keeping a holiday calendar that goes stale every year.
+
+**Levels before notifications.** The first version would have pinged on every
+alert, which on real 1-second data is a few an hour per symbol, mostly
+meaningless. Levels need both a big z-score and a big real % move: a sleepy
+stock's σ is tiny, so 6σ can be a 0.03% move. On the drills: crashes come out
+extreme, bleeds, frozen feeds and 25× volume come out major, and two simulated
+hours of calm data never got past info.
+
+**Your own board.** Symbols are subscribed on the shared feed the first time
+anyone asks (Finnhub's free plan allows 50), and detector state is shared,
+so a second person adding AMD gets a warmed-up baseline straight away.
+The board itself lives in the browser, so there are no accounts to build.
