@@ -1,0 +1,18 @@
+# Free Render instances sleep after 15 idle minutes, and a sleeping server
+# can't notice a crash or send the email about it. One ping every 10 minutes
+# keeps it up; a single always-on service fits in Render's 750 free hours.
+name: keep-alive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --retry 3 --max-time 90 "${DESK_URL}/healthz"
+        env:
+          DESK_URL: ${{ vars.DESK_URL || 'https://market-pulse-2ztn.onrender.com' }}
