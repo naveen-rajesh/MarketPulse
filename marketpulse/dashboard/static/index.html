@@ -25,6 +25,7 @@
     padding: 28px 36px 40px;
     max-width: 1320px; margin: 0 auto;
   }
+  button, input, select { font: inherit; font-size: 13px; color: var(--ink); border-radius: 0; }
   header {
     display: grid; grid-template-columns: 1fr auto; align-items: end;
     border-bottom: 3px double var(--ink); padding-bottom: 10px;
@@ -33,10 +34,10 @@
   .edition { color: var(--ink-2); font-size: 14px; margin-top: 6px; }
   .clock { text-align: right; font-size: 14px; color: var(--ink-2); }
   .clock b { display: block; font-size: 26px; color: var(--ink); font-weight: 500; }
-  .rooms { display: flex; gap: 0; margin-top: 14px; }
-  .rooms button { font: inherit; font-size: 13px; letter-spacing: .6px; text-transform: uppercase;
+  .rooms { display: flex; margin-top: 14px; }
+  .rooms button { letter-spacing: .6px; text-transform: uppercase;
     background: transparent; color: var(--ink-2); border: 1px solid var(--rule); border-right: 0;
-    padding: 6px 14px; cursor: pointer; border-radius: 0; }
+    padding: 6px 14px; cursor: pointer; }
   .rooms button:last-child { border-right: 1px solid var(--rule); }
   .rooms button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   .feed { font-size: 13px; color: var(--ink-2); margin: 12px 0 0; min-height: 18px; }
@@ -44,11 +45,9 @@
     background: var(--rule); margin-right: 6px; vertical-align: 1px; }
   .feed.streaming .dot { background: var(--calm); }
   .feed.offline .dot, .feed.connecting .dot { background: var(--alarm); }
-  .mode { display: inline-block; border: 1px solid var(--ink); padding: 1px 8px;
-          font-size: 12px; text-transform: uppercase; letter-spacing: .8px; margin-top: 6px; }
-  .mode.live::before { content: "● "; color: var(--alarm); }
+  .feed b { color: var(--ink); font-weight: 500; }
 
-  main { display: grid; grid-template-columns: 1fr 380px; gap: 0; margin-top: 18px; }
+  main { display: grid; grid-template-columns: 1fr 380px; margin-top: 18px; }
   .board { display: grid; grid-template-columns: repeat(3, 1fr); align-self: start;
            border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
   .stock { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
@@ -56,36 +55,49 @@
   .stock.hit { background: #f3dcd2; transition: none; }
   .stock .sym { font-size: 13px; letter-spacing: 1.2px; color: var(--ink-2); font-weight: 500; }
   .stock .px { font-size: 30px; font-weight: 500; margin-top: 2px; }
+  .stock .px.wait { font-size: 14px; color: var(--ink-2); font-weight: 400; padding: 10px 0 6px; }
   .stock .chg { font-size: 14px; margin-left: 6px; }
   .up { color: var(--calm); } .down { color: var(--alarm); }
   .stock canvas { width: 100%; height: 70px; display: block; margin-top: 8px; }
   .stock .last { font-size: 12px; color: var(--ink-2); margin-top: 4px; min-height: 16px;
                  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stock .x { position: absolute; top: 10px; right: 12px; border: 0; background: none;
+              color: var(--ink-2); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 4px; opacity: 0; }
+  .stock:hover .x { opacity: 1; }
 
   aside { border-left: 3px double var(--ink); padding-left: 22px; margin-left: 24px; }
+  aside section + section { margin-top: 26px; }
+  aside p { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; line-height: 1.45; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1.4px; font-weight: 700;
        margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
-  .log { list-style: none; padding: 0; margin: 0; max-height: 560px; overflow-y: auto; }
+  .log { list-style: none; padding: 0; margin: 0; max-height: 460px; overflow-y: auto; }
   .log li { padding: 10px 0; border-bottom: 1px solid var(--rule); animation: drop .4s ease-out; }
   @keyframes drop { from { background: #f3dcd2; } to { background: transparent; } }
   .log .row1 { display: flex; gap: 8px; align-items: baseline; }
   .log time { color: var(--ink-2); font-size: 12px; width: 62px; flex: none; }
   .log .s { font-weight: 700; }
   .log .k { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--alarm); }
+  .lvl { margin-left: auto; font-size: 11px; letter-spacing: .6px; text-transform: uppercase;
+         padding: 1px 6px; border: 1px solid var(--rule); color: var(--ink-2); flex: none; }
+  .lvl.major { border-color: var(--alarm); color: var(--alarm); }
+  .lvl.extreme { background: var(--alarm); border-color: var(--alarm); color: var(--paper); }
   .log .why { font-size: 13px; color: var(--ink-2); margin: 4px 0 0 70px; line-height: 1.4; }
-  .sev { margin-left: auto; width: 48px; height: 5px; background: var(--paper-2); position: relative; flex: none; }
-  .sev i { position: absolute; inset: 0 auto 0 0; background: var(--alarm); }
   .empty { color: var(--ink-2); font-size: 14px; padding: 14px 0; font-style: italic; }
 
-  .drills { margin-top: 26px; }
-  .drills p { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; line-height: 1.4; }
-  .drills select, .drills button {
-    font: inherit; font-size: 13px; background: transparent; color: var(--ink);
-    border: 1px solid var(--ink); padding: 6px 10px; cursor: pointer; border-radius: 0;
-  }
-  .drills select { width: 100%; margin-bottom: 8px; }
+  .field { display: flex; gap: 6px; }
+  .field input { flex: 1; background: transparent; border: 1px solid var(--ink); padding: 6px 8px; min-width: 0; }
+  .btn { background: transparent; border: 1px solid var(--ink); padding: 6px 10px; cursor: pointer; }
+  .btn:hover { background: var(--ink); color: var(--paper); }
+  .btn:disabled { opacity: .4; cursor: default; background: transparent; color: var(--ink); }
+  .msg { font-size: 12px; color: var(--ink-2); min-height: 16px; margin-top: 6px; }
+  .msg.bad { color: var(--alarm); }
+  .link { background: none; border: 0; padding: 0; color: var(--ink-2); text-decoration: underline;
+          cursor: pointer; font-size: 12px; }
+  .drills select { width: 100%; margin-bottom: 8px; background: transparent; border: 1px solid var(--ink); padding: 6px 8px; }
   .drills .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .drills button:hover { background: var(--ink); color: var(--paper); }
+  .switch { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 8px; cursor: pointer; }
+  .switch input { accent-color: var(--ink); width: 16px; height: 16px; }
+  .notify select { width: 100%; background: transparent; border: 1px solid var(--ink); padding: 6px 8px; }
 
   footer { margin-top: 26px; border-top: 3px double var(--ink); padding-top: 10px;
            display: grid; grid-template-columns: 200px 1fr; gap: 20px; font-size: 13px; }
@@ -95,8 +107,10 @@
   footer td:first-child, footer th:first-child { text-align: left; }
   .note { color: var(--ink-2); }
   @media (max-width: 980px) {
+    body { padding: 20px 16px 30px; }
     main { grid-template-columns: 1fr; } aside { border: 0; margin: 24px 0 0; padding: 0; }
     .board { grid-template-columns: repeat(2, 1fr); } h1 { font-size: 40px; }
+    .stock .x { opacity: 1; }
   }
 </style>
 </head>
@@ -114,27 +128,53 @@
 <main>
   <section class="board" id="board"></section>
   <aside>
-    <h2>Desk log</h2>
-    <ul class="log" id="log"><li class="empty" id="emptyMsg"></li></ul>
+    <section>
+      <h2>Desk log</h2>
+      <ul class="log" id="log"><li class="empty" id="emptyMsg"></li></ul>
+    </section>
 
-    <div class="drills" id="drills" hidden>
+    <section id="watch" hidden>
+      <h2>Your board</h2>
+      <p id="watchHelp"></p>
+      <form class="field" id="watchForm" autocomplete="off">
+        <input id="watchInput" maxlength="12" spellcheck="false">
+        <button class="btn" type="submit">Add</button>
+      </form>
+      <div class="msg" id="watchMsg"></div>
+      <button class="link" id="watchReset" type="button">reset to the default list</button>
+    </section>
+
+    <section class="drills" id="drills" hidden>
       <h2>Run a drill</h2>
       <p>Break the synthetic market on purpose and see how long the detector takes to notice.</p>
       <select id="drillSym"></select>
       <div class="btns">
-        <button data-k="flash_crash">Crash it</button>
-        <button data-k="volume_burst">Flood volume</button>
-        <button data-k="stale_feed">Freeze the feed</button>
-        <button data-k="slow_bleed">Slow bleed</button>
+        <button class="btn" data-k="flash_crash">Crash it</button>
+        <button class="btn" data-k="volume_burst">Flood volume</button>
+        <button class="btn" data-k="stale_feed">Freeze the feed</button>
+        <button class="btn" data-k="slow_bleed">Slow bleed</button>
       </div>
-    </div>
+    </section>
+
+    <section class="notify">
+      <h2>Ping me</h2>
+      <p>Off unless you turn it on. Only for symbols on your board, at most once per symbol
+        every 15 minutes and four times an hour, and only while this page is open
+        (a background tab is fine).</p>
+      <label class="switch"><input type="checkbox" id="notifyOn"> Send me a notification for</label>
+      <select id="notifyLevel">
+        <option value="extreme">extreme moves only (crash-sized)</option>
+        <option value="major">major and extreme</option>
+      </select>
+      <div class="msg" id="notifyMsg"></div>
+    </section>
   </aside>
 </main>
 
 <footer>
   <h2 style="border:0">Engine room</h2>
   <div>
-    <table id="stages"><tr><th>stage</th><th>p50 ms</th><th>p95 ms</th><th>items / s</th></tr></table>
+    <table id="stages"></table>
     <div class="note">Per-stage latency inside the detector, refreshed every couple of seconds.</div>
   </div>
 </footer>
@@ -143,24 +183,41 @@
 const KIND = { price_shock: "Price shock", volume_burst: "Volume burst", stale_feed: "Stale feed",
                drift: "Drift", sequence: "Odd pattern" };
 const ROOM_LABEL = { live: "Live market", drill: "Drill room" };
+const LEVELS = ["info", "major", "extreme"];
 const KEEP = 240;
-let S = {}, alerts = 0, es = null, room = null, hello = {};
+const MAX_BOARD = 12;
+let S = {}, alerts = 0, es = null, room = null, hello = {}, board = [];
 
 const $ = id => document.getElementById(id);
+const store = {   // localStorage can be unavailable (private mode, sandboxes)
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
 $("date").textContent = new Date().toLocaleDateString(undefined,
   { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString([], { hour12: false }); }, 250);
 
-const label = s => s.replace(/^BINANCE:/, "").replace(/-USD$/, "");
+const label = s => s.replace(/-USD$/, "");
 const fmt = p => p >= 1000 ? p.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
                : p >= 1 ? p.toFixed(2) : p.toPrecision(4);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+// ------------------------------------------------------------------ board
 function panel(sym) {
   if (S[sym]) return S[sym];
+  if (!board.includes(sym)) return null;
   const el = document.createElement("div");
   el.className = "stock";
-  el.innerHTML = `<div class="sym">${label(sym)}</div><div><span class="px">—</span><span class="chg"></span></div>
-                  <canvas></canvas><div class="last"></div>`;
+  el.innerHTML = `<div class="sym">${esc(label(sym))}</div>
+    <div><span class="px wait">waiting for the first trade…</span><span class="chg"></span></div>
+    <canvas></canvas><div class="last"></div>`;
+  if (room === "live" && hello.mode !== "kafka") {
+    const x = document.createElement("button");
+    x.className = "x"; x.title = "remove from your board"; x.textContent = "×";
+    x.onclick = () => removeSymbol(sym);
+    el.appendChild(x);
+  }
   $("board").appendChild(el);
   return (S[sym] = { prices: [], marks: [], open: null, total: 0, el });
 }
@@ -189,10 +246,12 @@ function draw(st) {
 
 function onTick(t) {
   const st = panel(t.s);
+  if (!st) return;
   st.total++;
   if (st.open === null) st.open = t.p;
   st.prices.push(t.p); if (st.prices.length > KEEP) st.prices.shift();
-  st.el.querySelector(".px").textContent = fmt(t.p);
+  const px = st.el.querySelector(".px");
+  px.classList.remove("wait"); px.textContent = fmt(t.p);
   const ch = (t.p / st.open - 1) * 100, chg = st.el.querySelector(".chg");
   chg.textContent = (ch >= 0 ? "+" : "") + ch.toFixed(2) + "%";
   chg.className = "chg " + (ch >= 0 ? "up" : "down");
@@ -200,9 +259,10 @@ function onTick(t) {
 }
 
 function onAnomaly(a) {
+  const st = panel(a.symbol);
+  if (!st) return;                     // not on this person's board
   alerts++;
   $("counts").textContent = `${alerts} alert${alerts === 1 ? "" : "s"} in this room`;
-  const st = panel(a.symbol);
   st.marks.push(st.total); st.marks = st.marks.slice(-20);
   st.el.querySelector(".last").textContent = `${KIND[a.kind] || a.kind} at ${fmt(a.price)}`;
   st.el.classList.add("hit"); setTimeout(() => st.el.classList.remove("hit"), 60);
@@ -211,12 +271,13 @@ function onAnomaly(a) {
   const log = $("log"); log.querySelector(".empty")?.remove();
   const li = document.createElement("li");
   const when = new Date(a.ts * 1000).toLocaleTimeString([], { hour12: false });
-  const sev = Math.min(100, Math.round((a.severity / 4) * 100));
-  li.innerHTML = `<div class="row1"><time>${when}</time><span class="s">${label(a.symbol)}</span>
-      <span class="k">${KIND[a.kind] || a.kind}</span><span class="sev" title="severity ${a.severity}"><i style="width:${sev}%"></i></span></div>
-    <div class="why">${a.reasons.map(r => r.replace(/</g, "&lt;")).join("<br>")}</div>`;
+  const lvl = a.level || "info";
+  li.innerHTML = `<div class="row1"><time>${when}</time><span class="s">${esc(label(a.symbol))}</span>
+      <span class="k">${KIND[a.kind] || esc(a.kind)}</span><span class="lvl ${lvl}">${lvl}</span></div>
+    <div class="why">${a.reasons.map(esc).join("<br>")}</div>`;
   log.prepend(li);
   while (log.children.length > 60) log.lastChild.remove();
+  maybeNotify(a);
 }
 
 function onStages(r) {
@@ -225,21 +286,137 @@ function onStages(r) {
   $("stages").innerHTML = `<tr><th>stage</th><th>p50 ms</th><th>p95 ms</th><th>items / s</th></tr>` + rows.join("");
 }
 
-function onStatus(st) {
-  $("feed").className = "feed " + st.state;
-  const src = hello.source || "the feed";
-  $("feedText").textContent = {
-    streaming: room === "live" ? `Streaming ${src} · real prices, rolled into 1-second bars`
-                               : "Synthetic market · nothing here is real, faults are injected on purpose",
-    connecting: `Connecting to ${src}…`,
-    offline: `${src} is unreachable right now, retrying. The drill room still works.`,
-    starting: "Starting…",
-  }[st.state] || st.state;
+// ------------------------------------------------------------------ feed status line
+function until(ts) {
+  const m = Math.max(0, Math.round((ts * 1000 - Date.now()) / 60000));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${mm}m` : `${mm}m`;
 }
 
+let feedState = "starting";
+function renderFeed() {
+  $("feed").className = "feed " + feedState;
+  let text;
+  if (feedState === "connecting") text = `Connecting to ${esc(hello.source || "the feed")}…`;
+  else if (feedState === "offline") text = `${esc(hello.source || "The feed")} is unreachable right now, retrying. The drill room still works.`;
+  else if (room === "drill") text = "Synthetic market · nothing here is real, faults are injected on purpose";
+  else if (hello.mode === "stocks") {
+    const m = hello.market || {};
+    const closing = m.open && m.closes * 1000 > Date.now() ? ` · market closes in ${until(m.closes)}` : "";
+    text = `<b>US stocks, live</b>${closing} · real trades via Finnhub (IEX), 1-second bars`;
+  }
+  else if (hello.mode === "crypto") {
+    const m = hello.market || {};
+    const why = !m.stocks_enabled ? "Stocks aren't switched on for this deployment"
+      : m.open ? esc(hello.why) : `US market is closed, opens in ${until(m.next_open)}`;
+    text = `<b>Crypto, live</b> · ${why}, so this shows real crypto trades from Coinbase instead`;
+  } else if (hello.mode === "kafka") text = "Reading the Kafka pipeline";
+  else text = "Starting…";
+  $("feedText").innerHTML = text;
+}
+setInterval(renderFeed, 30000);
+function onStatus(st) { feedState = st.state; renderFeed(); }
+
+// ------------------------------------------------------------------ watchlist
+const watchKey = () => `mp.board.${hello.mode}`;
+function boardFor(h) {
+  if (room !== "live" || !["stocks", "crypto"].includes(h.mode)) return h.symbols.slice();
+  return store.get(`mp.board.${h.mode}`, h.symbols).slice(0, MAX_BOARD);
+}
+function saveBoard() { store.set(watchKey(), board); }
+
+function normalise(raw) {
+  let s = raw.trim().toUpperCase().replace(/^\$/, "");
+  if (hello.mode === "crypto" && s && !s.includes("-")) s += "-USD";
+  const ok = hello.mode === "crypto" ? /^[A-Z0-9]{2,10}-USD$/.test(s) : /^[A-Z]{1,5}(\.[A-Z])?$/.test(s);
+  return ok ? s : null;
+}
+
+async function addSymbol(raw) {
+  const msg = $("watchMsg");
+  const sym = normalise(raw);
+  msg.className = "msg";
+  if (!sym) { msg.className = "msg bad"; msg.textContent = hello.mode === "crypto"
+      ? "That doesn't look like a coin. Try BTC, ETH or AVAX." : "That doesn't look like a US ticker. Try AMD or GOOGL."; return; }
+  if (board.includes(sym)) { msg.textContent = `${label(sym)} is already on your board.`; return; }
+  if (board.length >= MAX_BOARD) { msg.className = "msg bad"; msg.textContent = `Up to ${MAX_BOARD} on a board. Remove one first.`; return; }
+  const r = await fetch("/watch", { method: "POST", headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ symbols: [sym] }) }).then(r => r.json()).catch(() => null);
+  if (!r || !r.accepted.includes(sym)) { msg.className = "msg bad"; msg.textContent = "Couldn't add that one."; return; }
+  board.push(sym); saveBoard(); panel(sym);
+  msg.textContent = `Added ${label(sym)}. Alerts start once it has a minute or so of trades to learn from.`;
+}
+
+function removeSymbol(sym) {
+  board = board.filter(s => s !== sym); saveBoard();
+  S[sym]?.el.remove(); delete S[sym];
+}
+
+$("watchForm").onsubmit = e => { e.preventDefault(); addSymbol($("watchInput").value); $("watchInput").value = ""; };
+$("watchReset").onclick = () => { try { localStorage.removeItem(watchKey()); } catch {} enter("live"); };
+
+// ------------------------------------------------------------------ notifications
+const notifyPrefs = store.get("mp.notify", { on: false, level: "extreme" });
+const sent = store.get("mp.notify.sent", []);          // timestamps (ms) and per-symbol last ping
+const lastPing = {};
+$("notifyOn").checked = notifyPrefs.on && "Notification" in window && Notification.permission === "granted";
+$("notifyLevel").value = notifyPrefs.level;
+
+function notifyNote() {
+  const m = $("notifyMsg");
+  if (!("Notification" in window)) { m.textContent = "This browser doesn't support notifications."; return; }
+  if (Notification.permission === "denied") { m.className = "msg bad";
+    m.textContent = "Notifications are blocked for this site. Allow them in your browser's site settings."; return; }
+  m.className = "msg";
+  m.textContent = $("notifyOn").checked
+    ? (room === "drill" ? "On. Crash a stock above to see what a ping looks like." : "On. You'll hear from us only when it matters.")
+    : "Want to see one first? Turn this on, open the drill room and crash a stock.";
+}
+
+$("notifyOn").onchange = async e => {
+  if (e.target.checked) {
+    if (!("Notification" in window)) { e.target.checked = false; return notifyNote(); }
+    const p = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (p !== "granted") e.target.checked = false;
+  }
+  notifyPrefs.on = e.target.checked; store.set("mp.notify", notifyPrefs); notifyNote();
+};
+$("notifyLevel").onchange = e => { notifyPrefs.level = e.target.value; store.set("mp.notify", notifyPrefs); };
+
+function maybeNotify(a) {
+  if (!notifyPrefs.on || !("Notification" in window) || Notification.permission !== "granted") return;
+  if (LEVELS.indexOf(a.level || "info") < LEVELS.indexOf(notifyPrefs.level)) return;
+  const now = Date.now();
+  if (now - a.ts * 1000 > 60000) return;                       // replayed history on connect
+  if (now - (lastPing[a.symbol] || 0) < 15 * 60000) return;    // once per symbol per 15 min
+  while (sent.length && now - sent[0] > 3600000) sent.shift();
+  if (sent.length >= 4) return;                                 // four an hour, total
+  lastPing[a.symbol] = now; sent.push(now); store.set("mp.notify.sent", sent);
+  const title = `${room === "drill" ? "Drill · " : ""}${label(a.symbol)}: ${KIND[a.kind] || a.kind} (${a.level})`;
+  try {
+    const n = new Notification(title, { body: a.reasons[0], tag: `mp-${a.symbol}` });
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch {}
+}
+
+// ------------------------------------------------------------------ rooms
 function onHello(h) {
+  const modeChanged = room === "live" && hello.mode && hello.mode !== h.mode;
   hello = h;
-  h.symbols.forEach(panel);
+  if (modeChanged) { S = {}; $("board").innerHTML = ""; }
+  board = boardFor(h);
+  board.forEach(panel);
+  const live = room === "live" && ["stocks", "crypto"].includes(h.mode);
+  $("watch").hidden = !live;
+  if (live) {
+    $("watchHelp").textContent = h.mode === "crypto"
+      ? "Add any coin traded against USD on Coinbase. Your board is saved in this browser."
+      : "Add any US ticker. Your board is saved in this browser.";
+    $("watchInput").placeholder = h.mode === "crypto" ? "e.g. AVAX or PEPE" : "e.g. AMD or GOOGL";
+    const extra = board.filter(s => !h.symbols.includes(s));
+    if (extra.length) fetch("/watch", { method: "POST", headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ symbols: extra }) }).catch(() => {});
+  }
   const hasDrills = !!(h.drills && h.drills.length);
   $("drills").hidden = !hasDrills;
   if (hasDrills) $("drillSym").innerHTML = h.symbols.map(s => `<option value="${s}">${s}</option>`).join("");
@@ -247,15 +424,17 @@ function onHello(h) {
   if (empty) empty.textContent = room === "live"
     ? "Quiet so far. Real markets are mostly calm; the drill room shows what an alert looks like."
     : "Quiet so far. Run a drill, or wait: this room injects one by itself every minute or so.";
+  renderFeed(); notifyNote();
 }
 
 function enter(r) {
   if (es) es.close();
-  room = r; S = {}; alerts = 0; hello = {};
+  room = r; S = {}; alerts = 0; hello = {}; board = [];
   $("board").innerHTML = "";
   $("log").innerHTML = `<li class="empty" id="emptyMsg"></li>`;
   $("counts").textContent = "0 alerts in this room";
   $("stages").innerHTML = "";
+  $("watchMsg").textContent = "";
   document.querySelectorAll("#rooms button").forEach(b => b.classList.toggle("on", b.dataset.r === r));
   history.replaceState(null, "", "#" + r);
   es = new EventSource(`/stream?room=${r}`);
@@ -283,6 +462,5 @@ fetch("/rooms").then(r => r.json()).then(({ rooms, default: def }) => {
 setInterval(() => fetch("/healthz").catch(() => {}), 5 * 60 * 1000);
 window.addEventListener("resize", () => Object.values(S).forEach(draw));
 </script>
-
 </body>
 </html>
