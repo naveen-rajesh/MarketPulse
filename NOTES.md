@@ -74,3 +74,18 @@ hours of calm data never got past info.
 anyone asks (Finnhub's free plan allows 50), and detector state is shared,
 so a second person adding AMD gets a warmed-up baseline straight away.
 The board itself lives in the browser, so there are no accounts to build.
+
+**Email instead of browser pings.** Browser notifications only work while the
+tab is open, which is exactly when you don't need them. Email needed three
+things a free host doesn't give you: a way to send (SMTP ports are blocked, so
+Brevo's HTTP API), somewhere to keep subscribers that survives restarts (a
+Brevo contact list, with symbols and level as attributes, so no database), and
+a server that's awake when the crash happens (a GitHub Actions ping every 10
+minutes). Sign-up links carry the whole subscription, HMAC-signed, so nothing
+is stored until someone clicks Confirm, and Confirm is a button rather than
+the link itself, because Outlook and Gmail scanners open links on their own.
+
+**Longer history.** The server only remembers the last hour of 1-second ticks,
+so anything past 15 minutes comes from candles: Coinbase for crypto (free, no
+key), Yahoo's public chart endpoint for stocks, since Finnhub moved candles to
+paid. Cached for three minutes so a busy page isn't a busy API.

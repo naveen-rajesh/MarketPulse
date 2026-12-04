@@ -57,7 +57,7 @@ Exchange holidays aren't hard-coded. If the clock says open but no stock
 trades arrive for five minutes, it falls back to crypto for half an hour.
 `--live-source finnhub|coinbase` pins one; `none` skips the live room.
 
-## Alert levels and notifications
+## Alert levels and email alerts
 
 Every alert gets a level, and it takes a large z-score *and* a large real
 move to climb, so a 6σ wiggle on a sleepy symbol (where σ is tiny) stays quiet:
@@ -68,13 +68,32 @@ move to climb, so a 6σ wiggle on a sleepy symbol (where σ is tiny) stays quiet
 | major | ≥0.2% one-second move at ≥10σ, ≥1% drift, frozen feed, ~25× volume |
 | extreme | ≥1.5% in one second, or ≥0.5% at ≥20σ, or ≥3% drift |
 
-Notifications are opt-in per browser ("Ping me"), extreme-only by default,
-only for symbols on your board, and capped at one per symbol per 15 minutes
-and four an hour. They're browser notifications, so they need the page open
-(a background tab works). Pinging with the page closed would need Web Push
-plus an always-on server; the free host sleeps when nobody is watching, so
-there'd be nothing running to notice the move. On AWS the Lambda only sends
-SNS alerts for major and extreme.
+Email alerts are opt-in from the live room: enter an address, pick "extreme
+only" (default) or "major and extreme", and they cover the symbols on your
+boards. It's double opt-in (a signed confirmation link, so nobody can sign up
+somebody else), every email has a one-click unsubscribe, and they're capped at
+one per symbol per hour and six a day per person.
+
+How it's put together, given a free host:
+
+- **Sending**: Brevo's HTTP API. Free Render instances block outbound SMTP.
+- **Subscribers**: stored as contacts in a Brevo list, with symbols and level
+  as contact attributes. A free host's disk is wiped on every restart; the
+  list isn't. Links are HMAC-signed, so pending sign-ups need no storage.
+- **Staying awake**: a GitHub Actions job pings `/healthz` every 10 minutes
+  (`.github/workflows/keepalive.yml`). A sleeping server can't notice anything.
+- Confirm/unsubscribe links open a page with a button rather than acting on
+  GET, because mail scanners open every link in every email.
+
+On AWS the Lambda does the same job over SNS, for major and extreme only.
+
+## The chart
+
+Click any card for a bigger chart with time ranges. 30s to 15m come from the
+1-second ticks this server has seen (kept for an hour, so they fill up after a
+restart); 1h to 6M come from Coinbase candles for crypto and Yahoo Finance's
+public chart data for stocks (Finnhub's free plan doesn't include candles).
+Alerts the detector raised are marked on the line.
 
 The full pipeline (Kafka in KRaft mode, MinIO standing in for S3, all four
 services):
@@ -169,8 +188,9 @@ re-archives a little rather than losing anything. Replay dedupes on
 ## Hosted demo
 
 `render.yaml` deploys the desk (live room + drill room, no Kafka) to Render's
-free plan: New → Blueprint → this repo, then set `FINNHUB_TOKEN` in the
-service's environment for stocks. Free instances sleep after 15 idle minutes,
+free plan: New → Blueprint → this repo, then in the service's environment set
+`FINNHUB_TOKEN` for stocks and `BREVO_API_KEY` + `MAIL_FROM` for email alerts
+(`SECRET_KEY` is generated). Free instances sleep after 15 idle minutes,
 so the first visit after a while takes about a minute to wake up.
 
 ## AWS
@@ -194,7 +214,8 @@ you're done.
 ## Layout
 
 ```
-marketpulse/       library: sources, live feeds, market hours, baseline, autoencoder, detector, event store, kafka, desk
+marketpulse/       library: sources, live feeds, market hours, history, alerts, baseline, autoencoder,
+                   detector, event store, kafka, desk
 services/          ingest, archiver, detect, replay, train, drills
 lambda/            alert handler (MSK trigger → DynamoDB dedupe → SNS, EMF metrics)
 infra/terraform/   AWS
