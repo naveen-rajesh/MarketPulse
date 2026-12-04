@@ -1,0 +1,4 @@
+region             = "ap-south-1"
+vpc_id             = "vpc-xxxxxxxx"
+private_subnet_ids = ["subnet-aaaa", "subnet-bbbb"]
+alert_email        = "you@example.com"
