@@ -6,3 +6,4 @@ uvicorn>=0.30
 websocket-client>=1.8
 # optional: real market data
 # yfinance>=0.2.40
+python-multipart>=0.0.9
