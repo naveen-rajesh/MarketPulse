@@ -95,9 +95,30 @@
           cursor: pointer; font-size: 12px; }
   .drills select { width: 100%; margin-bottom: 8px; background: transparent; border: 1px solid var(--ink); padding: 6px 8px; }
   .drills .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .switch { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 8px; cursor: pointer; }
-  .switch input { accent-color: var(--ink); width: 16px; height: 16px; }
-  .notify select { width: 100%; background: transparent; border: 1px solid var(--ink); padding: 6px 8px; }
+
+  .stock { cursor: pointer; }
+  .stock:hover .sym::after { content: "  ↗ open chart"; color: var(--rule); letter-spacing: 0; }
+  .email select { width: 100%; background: transparent; border: 1px solid var(--ink); padding: 6px 8px; margin-top: 8px; }
+
+  .modal { position: fixed; inset: 0; background: rgba(26, 25, 22, .35); display: flex;
+           align-items: flex-start; justify-content: center; padding: 6vh 20px; z-index: 10; }
+  .modal[hidden] { display: none; }
+  .sheet { background: var(--paper); width: min(1080px, 100%); border: 1px solid var(--ink);
+           padding: 22px 26px 18px; box-shadow: 0 18px 50px rgba(0,0,0,.18); }
+  .sheet .top { display: flex; align-items: baseline; gap: 14px; border-bottom: 3px double var(--ink); padding-bottom: 10px; }
+  .sheet .name { font-size: 34px; font-weight: 700; letter-spacing: -.5px; }
+  .sheet .now { font-size: 26px; font-weight: 500; }
+  .sheet .delta { font-size: 15px; }
+  .sheet .close { margin-left: auto; background: none; border: 0; font-size: 26px; cursor: pointer; color: var(--ink-2); }
+  .ranges { display: flex; flex-wrap: wrap; gap: 0; margin: 14px 0 6px; }
+  .ranges button { background: transparent; border: 1px solid var(--rule); border-right: 0; padding: 5px 12px; cursor: pointer; color: var(--ink-2); }
+  .ranges button:last-child { border-right: 1px solid var(--rule); }
+  .ranges button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .ranges .sep { width: 10px; }
+  #big { width: 100%; height: 380px; display: block; margin-top: 6px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 22px; font-size: 13px; color: var(--ink-2); margin-top: 10px; }
+  .stats b { color: var(--ink); font-weight: 500; }
+  .chartmsg { font-size: 14px; color: var(--ink-2); padding: 150px 0; text-align: center; }
 
   footer { margin-top: 26px; border-top: 3px double var(--ink); padding-top: 10px;
            display: grid; grid-template-columns: 200px 1fr; gap: 20px; font-size: 13px; }
@@ -156,20 +177,34 @@
       </div>
     </section>
 
-    <section class="notify">
-      <h2>Ping me</h2>
-      <p>Off unless you turn it on. Only for symbols on your board, at most once per symbol
-        every 15 minutes and four times an hour, and only while this page is open
-        (a background tab is fine).</p>
-      <label class="switch"><input type="checkbox" id="notifyOn"> Send me a notification for</label>
-      <select id="notifyLevel">
-        <option value="extreme">extreme moves only (crash-sized)</option>
-        <option value="major">major and extreme</option>
+    <section class="email" id="email" hidden>
+      <h2>Email alerts</h2>
+      <p id="emailHelp">Get an email only when something big happens on the symbols on your
+        boards: at most one per symbol per hour and six a day. We send a confirmation link first.</p>
+      <form class="field" id="emailForm" autocomplete="on">
+        <input type="email" id="emailInput" placeholder="you@example.com" required maxlength="120">
+        <button class="btn" type="submit">Send link</button>
+      </form>
+      <select id="emailLevel">
+        <option value="extreme">only extreme moves (crash-sized)</option>
+        <option value="major">major and extreme moves</option>
       </select>
-      <div class="msg" id="notifyMsg"></div>
+      <div class="msg" id="emailMsg"></div>
     </section>
   </aside>
 </main>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mName">
+    <div class="top">
+      <span class="name" id="mName"></span><span class="now" id="mNow"></span><span class="delta" id="mDelta"></span>
+      <button class="close" id="mClose" aria-label="Close">×</button>
+    </div>
+    <div class="ranges" id="mRanges"></div>
+    <div id="mBody"><canvas id="big"></canvas></div>
+    <div class="stats" id="mStats"></div>
+  </div>
+</div>
 
 <footer>
   <h2 style="border:0">Engine room</h2>
@@ -218,6 +253,7 @@ function panel(sym) {
     x.onclick = () => removeSymbol(sym);
     el.appendChild(x);
   }
+  el.addEventListener("click", e => { if (!e.target.closest(".x")) openChart(sym); });
   $("board").appendChild(el);
   return (S[sym] = { prices: [], marks: [], open: null, total: 0, el });
 }
@@ -252,6 +288,7 @@ function onTick(t) {
   st.prices.push(t.p); if (st.prices.length > KEEP) st.prices.shift();
   const px = st.el.querySelector(".px");
   px.classList.remove("wait"); px.textContent = fmt(t.p);
+  chartTick(t);
   const ch = (t.p / st.open - 1) * 100, chg = st.el.querySelector(".chg");
   chg.textContent = (ch >= 0 ? "+" : "") + ch.toFixed(2) + "%";
   chg.className = "chg " + (ch >= 0 ? "up" : "down");
@@ -277,7 +314,7 @@ function onAnomaly(a) {
     <div class="why">${a.reasons.map(esc).join("<br>")}</div>`;
   log.prepend(li);
   while (log.children.length > 60) log.lastChild.remove();
-  maybeNotify(a);
+  chartAlert(a);
 }
 
 function onStages(r) {
@@ -355,49 +392,183 @@ function removeSymbol(sym) {
 $("watchForm").onsubmit = e => { e.preventDefault(); addSymbol($("watchInput").value); $("watchInput").value = ""; };
 $("watchReset").onclick = () => { try { localStorage.removeItem(watchKey()); } catch {} enter("live"); };
 
-// ------------------------------------------------------------------ notifications
-const notifyPrefs = store.get("mp.notify", { on: false, level: "extreme" });
-const sent = store.get("mp.notify.sent", []);          // timestamps (ms) and per-symbol last ping
-const lastPing = {};
-$("notifyOn").checked = notifyPrefs.on && "Notification" in window && Notification.permission === "granted";
-$("notifyLevel").value = notifyPrefs.level;
+// ------------------------------------------------------------------ email alerts
+let alertsInfo = { enabled: false };
+fetch("/alerts/status").then(r => r.json()).then(j => { alertsInfo = j; emailNote(); }).catch(() => {});
 
-function notifyNote() {
-  const m = $("notifyMsg");
-  if (!("Notification" in window)) { m.textContent = "This browser doesn't support notifications."; return; }
-  if (Notification.permission === "denied") { m.className = "msg bad";
-    m.textContent = "Notifications are blocked for this site. Allow them in your browser's site settings."; return; }
-  m.className = "msg";
-  m.textContent = $("notifyOn").checked
-    ? (room === "drill" ? "On. Crash a stock above to see what a ping looks like." : "On. You'll hear from us only when it matters.")
-    : "Want to see one first? Turn this on, open the drill room and crash a stock.";
+function allBoardSymbols() {
+  // both boards: whatever's showing now plus the other mode's saved list
+  const other = hello.mode === "stocks" ? "crypto" : "stocks";
+  return [...new Set([...board, ...store.get(`mp.board.${other}`, [])])];
 }
 
-$("notifyOn").onchange = async e => {
-  if (e.target.checked) {
-    if (!("Notification" in window)) { e.target.checked = false; return notifyNote(); }
-    const p = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-    if (p !== "granted") e.target.checked = false;
-  }
-  notifyPrefs.on = e.target.checked; store.set("mp.notify", notifyPrefs); notifyNote();
+function emailNote(text, bad) {
+  const m = $("emailMsg");
+  m.className = "msg" + (bad ? " bad" : "");
+  if (text) { m.textContent = text; return; }
+  if (!alertsInfo.enabled) {
+    m.textContent = "Email alerts aren't switched on for this server yet.";
+    $("emailForm").querySelector("button").disabled = true;
+  } else m.textContent = "";
+}
+
+$("emailForm").onsubmit = async e => {
+  e.preventDefault();
+  const btn = $("emailForm").querySelector("button");
+  btn.disabled = true;
+  const syms = allBoardSymbols();
+  const r = await fetch("/alerts/subscribe", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: $("emailInput").value, level: $("emailLevel").value, symbols: syms }) })
+    .then(r => r.ok ? r.json() : { status: "error" }).catch(() => ({ status: "error" }));
+  btn.disabled = false;
+  const msgs = {
+    sent: [`Check your inbox (and spam) for a confirmation link. It covers ${syms.length} symbols: ${syms.map(label).join(", ")}.`, false],
+    invalid_email: ["That email address doesn't look right.", true],
+    no_symbols: ["Add at least one symbol to your board first.", true],
+    slow_down: ["Too many sign-ups from here in the last hour. Try again later.", true],
+    busy: ["The daily email budget is used up. Try again tomorrow.", true],
+  };
+  const [text, bad] = msgs[r.status] || ["Something went wrong. Try again in a minute.", true];
+  emailNote(text, bad);
 };
-$("notifyLevel").onchange = e => { notifyPrefs.level = e.target.value; store.set("mp.notify", notifyPrefs); };
 
-function maybeNotify(a) {
-  if (!notifyPrefs.on || !("Notification" in window) || Notification.permission !== "granted") return;
-  if (LEVELS.indexOf(a.level || "info") < LEVELS.indexOf(notifyPrefs.level)) return;
-  const now = Date.now();
-  if (now - a.ts * 1000 > 60000) return;                       // replayed history on connect
-  if (now - (lastPing[a.symbol] || 0) < 15 * 60000) return;    // once per symbol per 15 min
-  while (sent.length && now - sent[0] > 3600000) sent.shift();
-  if (sent.length >= 4) return;                                 // four an hour, total
-  lastPing[a.symbol] = now; sent.push(now); store.set("mp.notify.sent", sent);
-  const title = `${room === "drill" ? "Drill · " : ""}${label(a.symbol)}: ${KIND[a.kind] || a.kind} (${a.level})`;
-  try {
-    const n = new Notification(title, { body: a.reasons[0], tag: `mp-${a.symbol}` });
-    n.onclick = () => { window.focus(); n.close(); };
-  } catch {}
+// ------------------------------------------------------------------ expanded chart
+const RANGES_LIVE = ["30s", "1m", "5m", "15m", "|", "1h", "1D", "5D", "1M", "6M"];
+const RANGES_DRILL = ["30s", "1m", "5m", "15m"];
+const BUFFER_SECS = { "30s": 30, "1m": 60, "5m": 300, "15m": 900 };
+let chart = null;   // { sym, range, points, alerts, source, hover }
+
+function openChart(sym) {
+  chart = { sym, range: "5m", points: [], alerts: [], source: "", hover: null, req: 0 };
+  $("mName").textContent = label(sym);
+  const ranges = room === "live" && ["stocks", "crypto"].includes(hello.mode) ? RANGES_LIVE : RANGES_DRILL;
+  $("mRanges").innerHTML = ranges.map(r => r === "|" ? `<span class="sep"></span>`
+    : `<button data-r="${r}">${r}</button>`).join("");
+  $("mRanges").querySelectorAll("button").forEach(b => b.onclick = () => loadRange(b.dataset.r));
+  $("modal").hidden = false;
+  loadRange("5m");
 }
+
+function closeChart() { $("modal").hidden = true; chart = null; }
+$("mClose").onclick = closeChart;
+$("modal").addEventListener("click", e => { if (e.target.id === "modal") closeChart(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeChart(); });
+
+async function loadRange(r) {
+  if (!chart) return;
+  chart.range = r;
+  const req = ++chart.req;
+  $("mRanges").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.r === r));
+  showChartMsg(BUFFER_SECS[r] ? "" : "Loading history…");
+  const q = new URLSearchParams({ symbol: chart.sym, range: r, room });
+  const j = await fetch(`/history?${q}`).then(x => x.json()).catch(() => ({ points: [], error: "Couldn't load history." }));
+  if (!chart || req !== chart.req) return;     // user clicked another range meanwhile
+  chart.points = j.points || []; chart.alerts = j.alerts || []; chart.source = j.source || ""; chart.since = j.since;
+  if (j.error) return showChartMsg(j.error);
+  if (chart.points.length < 2) return showChartMsg(BUFFER_SECS[r]
+    ? "Not enough trades seen yet for this range. Short ranges fill up from the moment the server started watching."
+    : "No history returned for this symbol.");
+  showChartMsg(""); drawBig();
+}
+
+function showChartMsg(text) {
+  const body = $("mBody");
+  if (text) { body.innerHTML = `<div class="chartmsg">${esc(text)}</div>`; $("mStats").innerHTML = ""; return; }
+  if (!$("big")) { body.innerHTML = `<canvas id="big"></canvas>`; hookHover(); }
+}
+
+function chartTick(t) {
+  if (!chart || t.s !== chart.sym || !BUFFER_SECS[chart.range] || !$("big")) return;
+  const last = chart.points[chart.points.length - 1];
+  if (last && t.t <= last[0]) return;
+  chart.points.push([t.t, t.p]);
+  const cutoff = t.t - BUFFER_SECS[chart.range];
+  while (chart.points.length && chart.points[0][0] < cutoff) chart.points.shift();
+  chart.alerts = chart.alerts.filter(a => a.ts >= cutoff);
+  drawBig();
+}
+
+function chartAlert(a) {
+  if (!chart || a.symbol !== chart.sym || !BUFFER_SECS[chart.range]) return;
+  chart.alerts.push({ ts: a.ts, price: a.price, kind: a.kind, level: a.level });
+}
+
+setInterval(() => { if (chart && !BUFFER_SECS[chart.range] && !document.hidden) loadRange(chart.range); }, 60000);
+
+function timeLabel(ts, span) {
+  const d = new Date(ts * 1000);
+  if (span <= 3600) return d.toLocaleTimeString([], { hour12: false });
+  if (span <= 2 * 86400) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+
+function drawBig() {
+  const c = $("big"); if (!c || !chart) return;
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const P = chart.points; if (P.length < 2) return;
+  const L = 8, R = 72, T = 10, B = 26;
+  const t0 = P[0][0], t1 = P[P.length - 1][0], span = Math.max(t1 - t0, 1);
+  let lo = Infinity, hi = -Infinity; for (const [, p] of P) { lo = Math.min(lo, p); hi = Math.max(hi, p); }
+  if (hi - lo < 1e-12) { const pad = Math.abs(hi) * 1e-4 || 0.5; hi += pad; lo -= pad; }
+  const padY = (hi - lo) * 0.06; lo -= padY; hi += padY;
+  const X = t => L + ((t - t0) / span) * (w - L - R), Y = p => T + (1 - (p - lo) / (hi - lo)) * (h - T - B);
+  g.font = '12px "Google Sans", system-ui, sans-serif'; g.fillStyle = "#5d5a52"; g.strokeStyle = "#ddd5c3"; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {                         // price grid
+    const p = lo + ((hi - lo) * i) / 4, y = Y(p);
+    g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
+    g.fillText(fmt(p), w - R + 8, y + 4);
+  }
+  g.textAlign = "center";
+  for (let i = 0; i <= 4; i++) {                         // time labels
+    const t = t0 + (span * i) / 4;
+    g.fillText(timeLabel(t, span), Math.min(Math.max(X(t), L + 30), w - R - 30), h - 6);
+  }
+  g.textAlign = "left";
+  const up = P[P.length - 1][1] >= P[0][1];
+  g.beginPath(); P.forEach(([t, p], i) => i ? g.lineTo(X(t), Y(p)) : g.moveTo(X(t), Y(p)));
+  g.strokeStyle = "#1a1916"; g.lineWidth = 1.4; g.stroke();
+  g.lineTo(X(t1), h - B); g.lineTo(X(t0), h - B); g.closePath();
+  g.fillStyle = up ? "rgba(47,107,79,.07)" : "rgba(200,50,28,.07)"; g.fill();
+  for (const a of chart.alerts) {                         // alerts the detector raised
+    if (a.ts < t0 || a.ts > t1 + 1) continue;
+    const x = X(a.ts);
+    g.fillStyle = a.level === "info" ? "rgba(200,50,28,.25)" : "#c8321c";
+    g.fillRect(x - 0.75, T, 1.5, h - T - B);
+    g.beginPath(); g.arc(x, Y(a.price), a.level === "extreme" ? 5 : 3.5, 0, 7); g.fill();
+  }
+  const hv = chart.hover;
+  if (hv !== null) {                                      // crosshair
+    let k = 0, best = Infinity;
+    P.forEach(([t], i) => { const d = Math.abs(X(t) - hv); if (d < best) { best = d; k = i; } });
+    const [ht, hp] = P[k], x = X(ht), y = Y(hp);
+    g.strokeStyle = "#5d5a52"; g.setLineDash([3, 3]); g.beginPath();
+    g.moveTo(x, T); g.lineTo(x, h - B); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#1a1916"; g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill();
+    const tip = `${fmt(hp)}  ·  ${new Date(ht * 1000).toLocaleString([], { hour12: false, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: span <= 3600 ? "2-digit" : undefined })}`;
+    const tw = g.measureText(tip).width + 14, tx = Math.min(Math.max(x - tw / 2, L), w - R - tw);
+    g.fillStyle = "#1a1916"; g.fillRect(tx, T, tw, 20); g.fillStyle = "#f5f1e8"; g.fillText(tip, tx + 7, T + 14);
+  }
+  // header + stats
+  const first = P[0][1], last = P[P.length - 1][1], ch = (last / first - 1) * 100;
+  $("mNow").textContent = fmt(last);
+  $("mDelta").textContent = `${ch >= 0 ? "+" : ""}${ch.toFixed(2)}% over ${chart.range}`;
+  $("mDelta").className = "delta " + (ch >= 0 ? "up" : "down");
+  const highs = P.map(p => p[1]);
+  const major = chart.alerts.filter(a => a.level !== "info").length;
+  $("mStats").innerHTML = `<span>open <b>${fmt(first)}</b></span><span>high <b>${fmt(Math.max(...highs))}</b></span>` +
+    `<span>low <b>${fmt(Math.min(...highs))}</b></span><span>alerts in view <b>${chart.alerts.length}</b>` +
+    (major ? ` (${major} major+)` : "") + `</span><span>data: ${esc(chart.source)}</span>`;
+}
+
+function hookHover() {
+  const c = $("big"); if (!c) return;
+  c.onmousemove = e => { if (chart) { chart.hover = e.offsetX; drawBig(); } };
+  c.onmouseleave = () => { if (chart) { chart.hover = null; drawBig(); } };
+}
+hookHover();
+window.addEventListener("resize", () => drawBig());
 
 // ------------------------------------------------------------------ rooms
 function onHello(h) {
@@ -424,11 +595,13 @@ function onHello(h) {
   if (empty) empty.textContent = room === "live"
     ? "Quiet so far. Real markets are mostly calm; the drill room shows what an alert looks like."
     : "Quiet so far. Run a drill, or wait: this room injects one by itself every minute or so.";
-  renderFeed(); notifyNote();
+  $("email").hidden = !live;
+  renderFeed();
 }
 
 function enter(r) {
   if (es) es.close();
+  closeChart();
   room = r; S = {}; alerts = 0; hello = {}; board = [];
   $("board").innerHTML = "";
   $("log").innerHTML = `<li class="empty" id="emptyMsg"></li>`;

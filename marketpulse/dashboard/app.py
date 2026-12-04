@@ -33,7 +33,9 @@ from .. import markethours
 from ..config import settings
 from ..detector import Detector
 from ..events import Anomaly, Tick
+from ..history import BUFFER_RANGES, CANDLE_RANGES, TickHistory, candles
 from ..sources import DRILLS, SyntheticMarket
+from . import pages
 
 STATIC = Path(__file__).parent / "static"
 log = logging.getLogger("desk")
@@ -107,19 +109,25 @@ def _scorer(margin: float = 1.0):
 
 
 def _pump(room: Room, ticks: Iterator[Tick], det: Detector, batch_every: float = 0.25,
-          batch_size: int = 64) -> None:
-    """Shared loop: batch ticks, detect, publish."""
+          batch_size: int = 64, history: TickHistory | None = None, alerter=None) -> None:
+    """Shared loop: batch ticks, detect, publish, remember, email."""
     throttle = Throttle(0.25)
     buf: list[Tick] = []
     last_flush = last_stage = time.monotonic()
     for t in ticks:
         buf.append(t)
+        if history is not None:
+            history.add_tick(t.symbol, t.ts, t.price)
         if throttle.ok(t.symbol):
             room.publish("tick", _tick(t))
         now = time.monotonic()
         if now - last_flush >= batch_every or len(buf) >= batch_size:
             for a in det.process(buf):
                 room.publish("anomaly", a.to_dict())
+                if history is not None:
+                    history.add_alert(a)
+                if alerter is not None:
+                    alerter.on_anomaly(a)
             buf.clear()
             last_flush = now
         if now - last_stage > 2:
@@ -128,7 +136,7 @@ def _pump(room: Room, ticks: Iterator[Tick], det: Detector, batch_every: float =
 
 
 # ---------------------------------------------------------------- drill room
-def run_drill(room: Room, market: SyntheticMarket) -> None:
+def run_drill(room: Room, market: SyntheticMarket, history: TickHistory) -> None:
     det = Detector(_scorer(), window=settings.baseline_window, z_threshold=settings.z_threshold,
                    stale_after=settings.stale_after, cooldown=settings.cooldown_ticks)
     # fast-forward the baseline warm-up so the page is useful immediately
@@ -152,7 +160,7 @@ def run_drill(room: Room, market: SyntheticMarket) -> None:
             time.sleep(market.tick_seconds)
 
     # one batch per round of symbols, so the autoencoder scores them together
-    _pump(room, ticks(), det, batch_every=float("inf"), batch_size=n)
+    _pump(room, ticks(), det, batch_every=float("inf"), batch_size=n, history=history)
 
 
 # ---------------------------------------------------------------- live room
@@ -181,8 +189,11 @@ class LiveDesk:
     QUIET_FALLBACK = 300      # seconds without a stock trade before giving up
     FALLBACK_FOR = 1800
 
-    def __init__(self, room: Room, token: str | None, force: str | None = None):
+    def __init__(self, room: Room, token: str | None, force: str | None = None,
+                 history: TickHistory | None = None):
         self.room = room
+        self.history = history or TickHistory()
+        self.alerter = None
         self.token = token
         self.force = force           # "stocks" | "crypto" | None for automatic
         self.defaults = {"stocks": os.environ.get("STOCK_SYMBOLS", STOCKS_DEFAULT).split(","),
@@ -254,7 +265,8 @@ class LiveDesk:
 
             checked = [time.monotonic()]
             stop = functools.partial(self._should_switch, mode, feed, checked)
-            _pump(self.room, feed.stream(stop=stop), self.det)
+            _pump(self.room, feed.stream(stop=stop), self.det,
+                  history=self.history, alerter=self.alerter)
 
     def _should_switch(self, mode: str, feed, checked: list[float]) -> bool:
         now = time.monotonic()
@@ -282,6 +294,20 @@ def run_kafka(room: Room) -> None:
                     room.publish("tick", _tick(t))
 
 
+def _make_alerter(desk: LiveDesk):
+    """Email alerts are on only when all three settings are present."""
+    key, sender, secret = (os.environ.get(k) for k in ("BREVO_API_KEY", "MAIL_FROM", "SECRET_KEY"))
+    if not (key and sender and secret):
+        log.info("email alerts off (needs BREVO_API_KEY, MAIL_FROM and SECRET_KEY)")
+        return None
+    from ..alerts import Alerter, Brevo, Signer
+    url = os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "http://localhost:8050"
+    alerter = Alerter(Brevo(key, os.environ.get("BREVO_API_URL", "https://api.brevo.com/v3")),
+                      Signer(secret), url, sender, on_new_symbols=desk.watch)
+    desk.alerter = alerter
+    return alerter
+
+
 def _guard(fn, *args) -> None:
     """A crashed feed thread should say so, not leave a silent page."""
     try:
@@ -294,6 +320,7 @@ def _guard(fn, *args) -> None:
 # ---------------------------------------------------------------- app
 def create_app(live_source: str = "auto", speed: float = 4.0) -> FastAPI:
     rooms: dict[str, Room] = {"drill": Room("drill")}
+    histories: dict[str, TickHistory] = {"drill": TickHistory(), "live": TickHistory()}
     market = SyntheticMarket(settings.symbols, seed=random.randrange(10_000),
                              tick_seconds=1.0 / speed)
     rooms["drill"].hello = {"room": "drill", "source": "synthetic market",
@@ -303,7 +330,8 @@ def create_app(live_source: str = "auto", speed: float = 4.0) -> FastAPI:
     if live_source in ("auto", "coinbase", "finnhub"):
         force = {"coinbase": "crypto", "finnhub": "stocks"}.get(live_source)
         rooms["live"] = Room("live")
-        desk = LiveDesk(rooms["live"], os.environ.get("FINNHUB_TOKEN") or None, force)
+        desk = LiveDesk(rooms["live"], os.environ.get("FINNHUB_TOKEN") or None, force,
+                        history=histories["live"])
         rooms["live"].hello = {"room": "live", "mode": None, "source": "", "symbols": [],
                                "drills": [], "market": desk.market_info()}
     elif live_source == "kafka":
@@ -311,13 +339,17 @@ def create_app(live_source: str = "auto", speed: float = 4.0) -> FastAPI:
         rooms["live"].hello = {"room": "live", "mode": "kafka", "source": "Kafka pipeline",
                                "symbols": list(settings.symbols), "drills": []}
 
+    alerter = _make_alerter(desk) if desk is not None else None
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         loop = asyncio.get_running_loop()
         for r in rooms.values():
             r.loop = loop
-        threading.Thread(target=_guard, args=(run_drill, rooms["drill"], market),
+        threading.Thread(target=_guard, args=(run_drill, rooms["drill"], market, histories["drill"]),
                          daemon=True, name="drill").start()
+        if alerter is not None:
+            alerter.start()
         if desk is not None:
             threading.Thread(target=_guard, args=(lambda _room: desk.run(), rooms["live"]),
                              daemon=True, name="live").start()
@@ -381,6 +413,65 @@ def create_app(live_source: str = "auto", speed: float = 4.0) -> FastAPI:
         if not isinstance(syms, list) or not all(isinstance(x, str) for x in syms):
             raise HTTPException(422, "symbols must be a list of strings")
         return desk.watch(syms)
+
+    @app.get("/history")
+    async def history(symbol: str, range: str = "5m", room: str = "live") -> dict:
+        h = histories.get(room)
+        if h is None or room not in rooms:
+            raise HTTPException(404, "no such room")
+        if range in BUFFER_RANGES:
+            pts, since = h.window(symbol, BUFFER_RANGES[range])
+            source = "this server's live feed" if room == "live" else "synthetic market"
+        elif range in CANDLE_RANGES and room == "live" and classify(symbol):
+            try:
+                pts, source = await asyncio.to_thread(candles, symbol, range)
+            except Exception as e:
+                log.warning("history %s %s failed: %s", symbol, range, e)
+                return {"points": [], "error": "Couldn't load longer history right now. Try again in a minute."}
+            since = None
+        else:
+            raise HTTPException(400, "range not available here")
+        alerts = h.alerts_between(symbol, pts[0][0], pts[-1][0]) if pts else []
+        return {"points": [[round(t, 3), p] for t, p in pts], "source": source, "since": since,
+                "alerts": [{"ts": a[0], "price": a[1], "kind": a[2], "level": a[3]} for a in alerts]}
+
+    @app.get("/alerts/status")
+    async def alerts_status() -> dict:
+        if alerter is None:
+            return {"enabled": False}
+        return {"enabled": True, "ready": alerter.ready}
+
+    @app.post("/alerts/subscribe")
+    async def alerts_subscribe(body: dict, request: Request) -> dict:
+        if alerter is None:
+            raise HTTPException(503, "email alerts aren't set up on this server")
+        syms = [c[1] for c in (classify(s) for s in body.get("symbols") or [] if isinstance(s, str)) if c]
+        ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?")
+        status = alerter.request(str(body.get("email", "")), syms, str(body.get("level", "extreme")),
+                                 ip.split(",")[0].strip())
+        return {"status": status}
+
+    @app.get("/alerts/confirm", response_class=HTMLResponse)
+    async def alerts_confirm_page(t: str) -> str:
+        return pages.confirm_page(t, alerter is not None and alerter.signer.verify(t) is not None)
+
+    @app.post("/alerts/confirm", response_class=HTMLResponse)
+    async def alerts_confirm(request: Request) -> str:
+        t = (await request.form()).get("t", "")
+        sub = await asyncio.to_thread(alerter.confirm, str(t)) if alerter else None
+        return pages.confirmed_page(sub)
+
+    @app.get("/alerts/unsubscribe", response_class=HTMLResponse)
+    async def alerts_unsub_page(t: str) -> str:
+        body = alerter.signer.verify(t) if alerter else None
+        return pages.unsubscribe_page(t, body.get("e") if body else None)
+
+    @app.post("/alerts/unsubscribe", response_class=HTMLResponse)
+    async def alerts_unsub(request: Request) -> str:
+        form = await request.form()
+        t = str(form.get("t") or request.query_params.get("t") or "")   # one-click from mail apps
+        email = await asyncio.to_thread(alerter.unsubscribe, t) if alerter else None
+        return pages.unsubscribed_page(email)
 
     @app.get("/healthz")
     async def health() -> dict:
